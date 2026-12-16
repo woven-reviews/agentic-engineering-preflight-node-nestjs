@@ -27,6 +27,12 @@ Seeing the green check on the frontend means the whole chain works: the frontend
 served, reached the backend through the same Vite proxy the real app uses, and the backend ran
 its TypeORM migration and queried Postgres.
 
+Once the green check shows, the page also gives you your pre-flight key,
+`WOVEN-PREFLIGHT-GREEN`, and a **Return to Woven to unlock your assessment** button, which opens
+<https://scenarios.woventeams.com/preflight/passed?key=WOVEN-PREFLIGHT-GREEN>. If the link doesn't
+unlock your assessment, paste the key into your Woven Getting Started page. The key and the
+button only appear on a green check.
+
 The `playwright` and `extractor` services exit immediately with code 0 — they're only there to
 warm their image builds.
 
