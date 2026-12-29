@@ -36,9 +36,31 @@ button only appear on a green check.
 The `playwright` and `extractor` services exit immediately with code 0 — they're only there to
 warm their image builds.
 
+## Using podman
+
+Podman works in place of Docker for this preflight and the session-log exports, with nothing
+Docker-branded installed. Set it up once:
+
+```sh
+brew install podman podman-compose            # Linux: your package manager's podman and podman-compose
+podman machine init --cpus 4 --memory 8192    # macOS/Windows; the 2 GB default is too small
+podman machine start
+```
+
+Run `podman machine start` again after every reboot. Then run the preflight with
+`podman-compose` in place of `docker compose`:
+
+```sh
+podman-compose up --build
+```
+
+Everything else above holds: the same URLs and green check, `API_PORT` and `FRONTEND_PORT`
+to move the ports, and `podman-compose down` to tear down. The session-log exports below use
+Docker when its engine answers and podman otherwise.
+
 ## If it doesn't come up
 
-- **Docker not running** — start Docker Desktop and retry.
+- **Docker not running** — start Docker Desktop (or `podman machine start`) and retry.
 - **Port already in use** (5174, 3100) — stop whatever's using it, or set `FRONTEND_PORT` or
   `API_PORT`:
 
@@ -77,56 +99,21 @@ The dependency manifests are the interesting part, not the code: they mirror the
 the caches this primes are the ones you'll actually use. That's also why `apps/*/package.json`
 lists scripts and packages this tiny app never uses.
 
-## Exporting session logs
+## Session log extraction
 
-`scripts/` has three mechanical extractors that turn an AI coding session into a readable
-markdown log plus a raw JSON envelope (no LLM, no network — stdlib only). They run in Docker
-(`scripts/Dockerfile`), so no local Python install is required — only Docker itself, and
-`docker compose up` above already warms the image build for you.
+Manual exports run in a container under Docker or podman; no host Python installation is
+needed. The extractor image installs the pinned `session-log-extractors` v0.1.3 release.
+Docker or podman must be running, and the first image build needs network access to install
+the library; `up --build` above already warms that build for you.
 
-```bash
-image="rfp-monster-session-log-extractor:local"
-docker build -q -t "$image" scripts >/dev/null
-mounts=(-v "$PWD:$PWD" -v /tmp:/tmp)
-[ -d "$HOME/.claude/projects" ] && mounts+=(-v "$HOME/.claude/projects:$HOME/.claude/projects:ro")
-docker run --rm -e HOME="$HOME" -u "$(id -u):$(id -g)" -w "$PWD" "${mounts[@]}" "$image" \
-  extract_claude_session_log.py --all   # or extract_codex_session_log.py / extract_copilot_session_log.py
-```
+For a manual export, invoke the Claude command or Codex/Copilot skill from this checkout's
+root. They run `scripts/export_session_logs.sh`, which builds `scripts/Dockerfile`, mounts only
+the relevant harness session data read-only, and writes exports into the checkout. The
+extractors produce JSON only, with images inline; upload only the JSON files to Qualified.
+Markdown exports and image-description steps are no longer used.
 
-Swap the mounted session-storage directory (and script) for Codex (`~/.codex/sessions`) or
-Copilot (`~/.copilot`) — the container only gets read-only access to that one directory, plus
-read-write access to this checkout and `/tmp` (where pasted images get dumped), nothing else
-on the machine.
-
-Defaults to `--all`, writing two files per session: a readable `*_session_log_<id>.md` and a
-raw `*_session_log_raw_<id>.json` envelope (the markdown is unprefixed for Claude:
-`session_log_<id>.md`, since a downstream consumer matches only the `codex_`/`copilot_`
-prefixes). Useful flags (all three scripts): `--strict` (only sessions started in *this exact
-directory* — no parent-dir walk, no newest-anywhere fallback), `--output DIR` (or `--output -`
-for stdout), a session id to export just one, `--no-raw` to skip the envelope, and
-`--raw-tool-result-bytes N` to change the tool-result cap. Source-specific: Codex takes
-`--sessions-root DIR`, Copilot takes `--db PATH`.
-
-Pasted images can't be read mechanically, so the extractors dump each one to a temp file and
-leave a `[Image dumped to … — description pending]` marker in the markdown log. The harness
-shortcuts below do a follow-up pass that replaces those markers with a short image
-description; running the container directly leaves the markers in place.
-
-### From inside your AI harness
-
-Each tool ships a shortcut so you can export without leaving the session:
-
-- **Claude Code** — run the `/extract-claude-session-logs` slash command
-  (`.claude/commands/extract-claude-session-logs.md`). Defaults to `--all`; append any of the
-  flags above, e.g. `/extract-claude-session-logs --strict`.
-- **Codex** — invoke the `extract-codex-session-logs` skill (as `$extract-codex-session-logs`
-  or from the skills UI; see `.agents/skills/extract-codex-session-logs/`).
-- **GitHub Copilot** — invoke the `extract-copilot-session-logs` skill (as
-  `$extract-copilot-session-logs` or from the skills UI; see
-  `.agents/skills/extract-copilot-session-logs/`).
-
-Each shortcut runs its extractor with `--all` and passes through extra args like `--strict`
-or `--output DIR`, then does the image-description pass on the markdown output.
-
-Then drag both files per session — the `.md` and the `.json` — into Qualified. The markdown
-is what gets scored; the raw envelope is what lets a human grader see images and full output.
+Manual exports are scoped to sessions belonging to the current repository. Use `--strict`
+to restrict selection to sessions started in the checkout root. `--help` lists the
+supported options, including `--output`, explicit session selection, and
+`--tool-result-bytes`. The wrappers retain the repository's 4,096-byte result cap even
+though the library default is larger.
