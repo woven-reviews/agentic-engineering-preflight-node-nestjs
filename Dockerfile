@@ -1,4 +1,4 @@
-FROM node:24.15.0-bookworm-slim AS base
+FROM docker.io/library/node:24.15.0-bookworm-slim AS base
 
 WORKDIR /workspace
 
