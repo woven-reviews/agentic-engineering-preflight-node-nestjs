@@ -6,7 +6,7 @@ name: preflight-node-nestjs
 # `playwright` and `extractor` exist only to warm those builds; they exit right away.
 services:
   postgres:
-    image: postgres:17.8-bookworm
+    image: docker.io/library/postgres:17.8-bookworm
     environment:
       POSTGRES_DB: preflight
       POSTGRES_USER: preflight
@@ -60,7 +60,7 @@ services:
 
   extractor:
     build: ./scripts
-    command: ["extract_claude_session_log.py", "--help"]
+    command: ["/extractor/extract_claude_session_log.py", "--help"]
 
 volumes:
   postgres-data:
